@@ -1,0 +1,69 @@
+name: iOS Duo Build (Unsigned IPA)
+
+on:
+  push:
+    branches: [duo-adaptation]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          latest="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Selecting $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build (no code signing)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Hydrate.xcodeproj \
+            -scheme Hydrate \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          app="$(find build/Build/Products -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          echo "App: $app"
+          test -n "$app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$app/Info.plist" || true
+          rm -rf Payload dist
+          mkdir -p Payload dist
+          cp -R "$app" Payload/
+          (zip -qr "dist/Hydrate-duo-unsigned.ipa" Payload)
+          ls -lh dist
+          shasum -a 256 dist/Hydrate-duo-unsigned.ipa | tee dist/Hydrate-duo-unsigned.ipa.sha256
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="duo-build-${{ github.run_number }}"
+          gh release create "$tag" \
+            dist/Hydrate-duo-unsigned.ipa \
+            dist/Hydrate-duo-unsigned.ipa.sha256 \
+            --title "Hydrate iPhone Duo build ${{ github.run_number }}" \
+            --notes "Unsigned IPA built from the duo-adaptation branch (commit ${{ github.sha }}). Self-sign with AltStore / SideStore." \
+            --target "${{ github.sha }}"
