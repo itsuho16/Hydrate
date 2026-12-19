@@ -36,24 +36,7 @@ struct WorkListView: View {
             .scrollTargetBehavior(.viewAligned)
             .padding(.horizontal, -16)
         case .grid:
-            // iPhone Duo: the window resizes between the outer and inner
-            // displays, so derive the column count from the live width
-            // instead of assuming a phone-width two-column grid.
-            let columns = min(5, max(2, Int(gridWidth / 210)))
-            let cardSize = gridWidth > 0
-                ? max(0, (gridWidth - CGFloat(columns - 1) * 6) / CGFloat(columns))
-                : 150
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns),
-                spacing: 6
-            ) {
-                cards(size: cardSize, placeholderCount: 10)
-            }
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { width in
-                gridWidth = width
-            }
+            gridView
         case .plain:
             ForEach(works) { work in
                 NavigationLink { WorkDetailView(id: work.id) } label: {
@@ -93,6 +76,27 @@ struct WorkListView: View {
         }
     }
     
+    // iPhone Duo: the window resizes between the outer and inner
+    // displays, so derive the column count from the live width
+    // instead of assuming a phone-width two-column grid.
+    private var gridView: some View {
+        let columns = min(5, max(2, Int(gridWidth / 210)))
+        let cardSize = gridWidth > 0
+            ? max(0, (gridWidth - CGFloat(columns - 1) * 6) / CGFloat(columns))
+            : 150
+        return LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns),
+            spacing: 6
+        ) {
+            cards(size: cardSize, placeholderCount: 10)
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            gridWidth = width
+        }
+    }
+
     @ViewBuilder
     private func cards(size: CGFloat, placeholderCount: Int) -> some View {
         if works.isEmpty {
